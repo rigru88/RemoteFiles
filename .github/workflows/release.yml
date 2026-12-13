@@ -270,3 +270,4 @@ jobs:
           done
           echo "Could not update altstore.json after three attempts" >&2
           exit 1
+# Fork note: workflows enabled for the rigru88 fork (duo-fix work).
