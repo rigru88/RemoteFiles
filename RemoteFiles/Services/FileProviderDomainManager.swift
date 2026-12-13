@@ -71,10 +71,19 @@ enum FileProviderDomainManager {
     }
 
     private static func upsert(_ profile: ConnectionProfile, knownDomains: [NSFileProviderDomain]? = nil) async {
+        // Mirror the profile into the app group so the extension can read it.
+        // A failed save must not keep the domain itself from being registered:
+        // without a domain the connection never appears in the Files app at
+        // all, while a registered domain can still pick the profile up on a
+        // later sync.
+        let previousProfile = FileProviderProfileStore.load(profileID: profile.id)
         do {
-            let previousProfile = FileProviderProfileStore.load(profileID: profile.id)
             try FileProviderProfileStore.save(profile)
+        } catch {
+            logger.error("Failed to save profile for File Provider domain \(profile.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
 
+        do {
             let domains: [NSFileProviderDomain]
             if let knownDomains {
                 domains = knownDomains

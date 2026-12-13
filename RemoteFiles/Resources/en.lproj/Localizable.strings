@@ -243,6 +243,8 @@
 "Close" = "Close";
 "Add Server" = "Add Server";
 "No Servers" = "No Servers";
+"No Server Selected" = "No Server Selected";
+"Choose a server to browse its files." = "Choose a server to browse its files.";
 "Delete “%@”?" = "Delete “%@”?";
 "Delete Server" = "Delete Server";
 "The saved password, favorites and recent items for this server are removed. Files on the server are not affected." = "The saved password, favorites and recent items for this server are removed. Files on the server are not affected.";

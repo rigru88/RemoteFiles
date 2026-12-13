@@ -5,6 +5,8 @@ struct RecentFilesView: View {
     @EnvironmentObject private var store: ConnectionStore
     @EnvironmentObject private var history: LocationHistoryStore
     @State private var confirmingClear = false
+    /// Opens a bookmark in the surrounding split view's detail column.
+    var onOpenBookmark: ((VisibleBookmark) -> Void)? = nil
 
     var body: some View {
         let groups = RecentFileGroup.grouping(
@@ -14,7 +16,7 @@ struct RecentFilesView: View {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.entries) { entry in
-                        BookmarkLink(entry: entry, detail: .date)
+                        BookmarkLink(entry: entry, detail: .date, onOpen: onOpenBookmark)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) { history.remove(entry.bookmark) } label: {
                                     Label("Remove", systemImage: "trash")

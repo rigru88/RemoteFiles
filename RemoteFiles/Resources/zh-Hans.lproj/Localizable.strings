@@ -243,6 +243,8 @@
 "Close" = "关闭";
 "Add Server" = "添加服务器";
 "No Servers" = "没有服务器";
+"No Server Selected" = "未选择服务器";
+"Choose a server to browse its files." = "选择一个服务器来浏览其文件。";
 "Delete “%@”?" = "删除“%@”？";
 "Delete Server" = "删除服务器";
 "The saved password, favorites and recent items for this server are removed. Files on the server are not affected." = "将移除此服务器保存的密码、收藏和最近项目，服务器上的文件不受影响。";
