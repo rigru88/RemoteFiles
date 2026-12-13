@@ -558,7 +558,7 @@ struct BrowserView: View {
     private var populatedFileGrid: some View {
         let items = filteredItems
         return ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 168), spacing: 8)], spacing: 8) {
                 ForEach(items.prefix(displayLimit)) { item in
                     gridCell(item)
                 }

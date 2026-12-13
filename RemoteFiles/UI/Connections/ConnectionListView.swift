@@ -1,24 +1,77 @@
 import SwiftUI
 
+/// A destination shown in the detail column of the connection split view.
+enum ConnectionDestination: Hashable {
+    /// A server's root folder.
+    case server(UUID)
+    /// A favorite or recent bookmark, by bookmark identifier.
+    case bookmark(UUID)
+    /// The recent files list.
+    case recents
+}
+
 struct ConnectionListView: View {
     @EnvironmentObject private var store: ConnectionStore
     @EnvironmentObject private var history: LocationHistoryStore
+    @State private var selection: ConnectionDestination?
     @State private var editingProfile: ConnectionProfile?
     @State private var showingNewConnection = false
     @State private var pendingDeleteProfile: ConnectionProfile?
     @AppStorage(AppPreferenceKey.rememberRecentFiles) private var rememberRecentFiles = true
 
+    /// Always a split view, on every device: wide screens (an opened foldable,
+    /// an iPad) show the server list next to the browser, while narrow screens
+    /// collapse it to a single column. Keeping one view hierarchy across size
+    /// changes means folding or rotating never rebuilds the browser and loses
+    /// the folder the user is in.
     var body: some View {
-        NavigationStack {
-            List {
-                if !store.profiles.isEmpty {
-                    Section {
-                        ForEach(store.profiles) { profile in
-                            NavigationLink {
-                                BrowserView(profile: profile)
-                            } label: {
-                                serverRow(profile)
-                            }
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            NavigationStack {
+                detailContent
+            }
+        }
+        .confirmationDialog(
+            "Delete “\(pendingDeleteProfile?.name ?? "")”?",
+            isPresented: Binding(
+                get: { pendingDeleteProfile != nil },
+                set: { if !$0 { pendingDeleteProfile = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingDeleteProfile
+        ) { profile in
+            Button("Delete Server", role: .destructive) {
+                history.removeAll(for: profile.id)
+                store.remove(profile)
+                if selection == .server(profile.id) {
+                    selection = nil
+                }
+            }
+        } message: { _ in
+            Text("The saved password, favorites and recent items for this server are removed. Files on the server are not affected.")
+        }
+        .sheet(isPresented: $showingNewConnection) {
+            ConnectionEditorView(profile: .empty()) { profile, credential in
+                try CredentialVault.shared.save(credential, for: profile.id)
+                store.upsert(profile)
+            }
+        }
+        .sheet(item: $editingProfile) { profile in
+            ConnectionEditorView(profile: profile) { updated, credential in
+                try CredentialVault.shared.save(credential, for: updated.id)
+                store.upsert(updated)
+            }
+        }
+    }
+
+    private var sidebar: some View {
+        List(selection: $selection) {
+            if !store.profiles.isEmpty {
+                Section {
+                    ForEach(store.profiles) { profile in
+                        serverRow(profile)
+                            .tag(ConnectionDestination.server(profile.id))
                             .contextMenu {
                                 Button("Edit", systemImage: "pencil") { editingProfile = profile }
                                 Button("Delete", systemImage: "trash", role: .destructive) {
@@ -32,62 +85,83 @@ struct ConnectionListView: View {
                                 Button { editingProfile = profile } label: { Label("Edit", systemImage: "pencil") }
                                     .tint(.blue)
                             }
-                        }
-                    } header: {
-                        if hasBookmarks { Text("Servers") }
                     }
-                }
-                favoritesSection
-                recentFilesEntry
-            }
-            .overlay {
-                if store.profiles.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Servers", systemImage: "externaldrive.badge.plus")
-                    } description: {
-                        Text("Add an FTP, SFTP, SMB, WebDAV or NFS server.")
-                    } actions: {
-                        Button("Add Server") { showingNewConnection = true }
-                            .buttonStyle(.borderedProminent)
-                    }
+                } header: {
+                    if hasBookmarks { Text("Servers") }
                 }
             }
-            .navigationTitle("RemoteFiles")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showingNewConnection = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Add Server")
-                }
-            }
-            .confirmationDialog(
-                "Delete “\(pendingDeleteProfile?.name ?? "")”?",
-                isPresented: Binding(
-                    get: { pendingDeleteProfile != nil },
-                    set: { if !$0 { pendingDeleteProfile = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: pendingDeleteProfile
-            ) { profile in
-                Button("Delete Server", role: .destructive) {
-                    history.removeAll(for: profile.id)
-                    store.remove(profile)
-                }
-            } message: { _ in
-                Text("The saved password, favorites and recent items for this server are removed. Files on the server are not affected.")
-            }
-            .sheet(isPresented: $showingNewConnection) {
-                ConnectionEditorView(profile: .empty()) { profile, credential in
-                    try CredentialVault.shared.save(credential, for: profile.id)
-                    store.upsert(profile)
-                }
-            }
-            .sheet(item: $editingProfile) { profile in
-                ConnectionEditorView(profile: profile) { updated, credential in
-                    try CredentialVault.shared.save(credential, for: updated.id)
-                    store.upsert(updated)
+            favoritesSection
+            recentFilesEntry
+        }
+        .navigationSplitViewColumnWidth(min: 260, ideal: 310, max: 400)
+        .overlay {
+            if store.profiles.isEmpty {
+                ContentUnavailableView {
+                    Label("No Servers", systemImage: "externaldrive.badge.plus")
+                } description: {
+                    Text("Add an FTP, SFTP, SMB, WebDAV or NFS server.")
+                } actions: {
+                    Button("Add Server") { showingNewConnection = true }
+                        .buttonStyle(.borderedProminent)
                 }
             }
         }
+        .navigationTitle("RemoteFiles")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { showingNewConnection = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add Server")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        switch selection {
+        case .server(let profileID):
+            if let profile = store.profiles.first(where: { $0.id == profileID }) {
+                BrowserView(profile: profile)
+                    .id(profile.id)
+            } else {
+                noSelectionPlaceholder
+            }
+        case .bookmark(let bookmarkID):
+            if let entry = allBookmarks.first(where: { $0.bookmark.id == bookmarkID }) {
+                bookmarkDestination(entry)
+            } else {
+                noSelectionPlaceholder
+            }
+        case .recents:
+            RecentFilesView { entry in
+                selection = .bookmark(entry.bookmark.id)
+            }
+        case nil:
+            noSelectionPlaceholder
+        }
+    }
+
+    @ViewBuilder
+    private func bookmarkDestination(_ entry: VisibleBookmark) -> some View {
+        if entry.bookmark.isDirectory {
+            BrowserView(profile: entry.profile, startPath: entry.bookmark.path)
+                .id(entry.bookmark.id)
+        } else {
+            BookmarkedFileView(profile: entry.profile, bookmark: entry.bookmark)
+                .id(entry.bookmark.id)
+        }
+    }
+
+    private var noSelectionPlaceholder: some View {
+        ContentUnavailableView(
+            "No Server Selected",
+            systemImage: "externaldrive",
+            description: Text("Choose a server to browse its files.")
+        )
+    }
+
+    /// Favorites and recents together, for resolving a selected bookmark.
+    private var allBookmarks: [VisibleBookmark] {
+        VisibleBookmark.resolve(history.favorites + history.recents, profiles: store.profiles)
     }
 
     private func serverRow(_ profile: ConnectionProfile) -> some View {
@@ -131,12 +205,14 @@ struct ConnectionListView: View {
         if !favorites.isEmpty {
             Section("Favorites") {
                 ForEach(favorites) { entry in
-                    BookmarkLink(entry: entry, detail: .path)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { history.remove(entry.bookmark) } label: {
-                                Label("Remove", systemImage: "star.slash")
-                            }
+                    BookmarkLink(entry: entry, detail: .path) { entry in
+                        selection = .bookmark(entry.bookmark.id)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { history.remove(entry.bookmark) } label: {
+                            Label("Remove", systemImage: "star.slash")
                         }
+                    }
                 }
             }
         }
@@ -148,19 +224,16 @@ struct ConnectionListView: View {
         let count = recentFileCount
         if count > 0 {
             Section {
-                NavigationLink {
-                    RecentFilesView()
+                LabeledContent {
+                    Text(count, format: .number)
                 } label: {
-                    LabeledContent {
-                        Text(count, format: .number)
-                    } label: {
-                        Label {
-                            Text("Recent Files")
-                        } icon: {
-                            IconBadge(systemName: "clock.fill", color: .orange, size: 30)
-                        }
+                    Label {
+                        Text("Recent Files")
+                    } icon: {
+                        IconBadge(systemName: "clock.fill", color: .orange, size: 30)
                     }
                 }
+                .tag(ConnectionDestination.recents)
             }
         }
     }
@@ -192,16 +265,14 @@ struct BookmarkLink: View {
 
     let entry: VisibleBookmark
     let detail: Detail
+    /// Opens the bookmark in the surrounding split view's detail column.
+    var onOpen: ((VisibleBookmark) -> Void)? = nil
 
     var body: some View {
         let bookmark = entry.bookmark
         let profile = entry.profile
-        NavigationLink {
-            if bookmark.isDirectory {
-                BrowserView(profile: profile, startPath: bookmark.path)
-            } else {
-                BookmarkedFileView(profile: profile, bookmark: bookmark)
-            }
+        Button {
+            onOpen?(entry)
         } label: {
             HStack(spacing: 10) {
                 WhiteSurFileIconView(fileName: bookmark.name, isDirectory: bookmark.isDirectory, size: 30)
@@ -216,6 +287,7 @@ struct BookmarkLink: View {
                 }
             }
         }
+        .buttonStyle(.plain)
     }
 
     private func subtitle(bookmark: LocationBookmark, profile: ConnectionProfile) -> Text {

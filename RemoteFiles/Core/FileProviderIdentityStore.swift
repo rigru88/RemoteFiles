@@ -71,8 +71,6 @@ struct FileProviderPathCodec {
 /// guess at renames performed by another remote client because the supported
 /// protocols do not all expose a stable object ID.
 final class FileProviderIdentityStore: @unchecked Sendable {
-    private static let appGroupIdentifier = "group.com.oexi.RemoteFiles"
-
     private struct State: Codable {
         var identifiers: [String: String] = [:]
         var origins: [String: String] = [:]
@@ -432,7 +430,7 @@ final class FileProviderIdentityStore: @unchecked Sendable {
     private static func defaultDirectory() -> URL {
         let fileManager = FileManager.default
         let base = fileManager.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+            forSecurityApplicationGroupIdentifier: FileProviderProfileStore.appGroupIdentifier
         ) ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         return base.appendingPathComponent("FileProviderIdentities", isDirectory: true)
     }
